@@ -1,0 +1,180 @@
+{
+  "$schema": "./docs/schema.md",
+  "schema_version": "1.0.0",
+  "profile": {
+    "name": "YouTube Transcript Extraction",
+    "description": "Extract transcripts from YouTube videos using Safari automation",
+    "version": "1.0.0",
+    "author": "Safari RPA",
+    "tags": ["youtube", "transcript", "extraction", "safari"]
+  },
+  "automation": {
+    "engine": "web-driver",
+    "max_retries": 3,
+    "timeout": 30000,
+    "actions": [
+      {
+        "type": "navigate",
+        "url": "https://www.youtube.com/watch?v=Vm8QOo9MiC4",
+        "wait": "networkidle",
+        "timeout": 10000,
+        "on_error": {
+          "retry": true,
+          "max_retries": 2,
+          "delay": 2000
+        }
+      },
+      {
+        "type": "wait",
+        "condition": "page_load",
+        "duration": 3000
+      },
+      {
+        "type": "try",
+        "actions": [
+          {
+            "type": "click",
+            "selector": "button[aria-label*='Show transcript']",
+            "method": "css_selector",
+            "wait": "element_clickable",
+            "timeout": 5000,
+            "scroll_into_view": true
+          }
+        ],
+        "catch": {
+          "on_error": "element_not_found",
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[aria-label*='More actions']",
+              "wait": "element_visible",
+              "timeout": 3000
+            },
+            {
+              "type": "wait",
+              "duration": 1000
+            },
+            {
+              "type": "click",
+              "selector": "[aria-label*='Show transcript']",
+              "wait": "element_clickable",
+              "timeout": 3000
+            }
+          ]
+        }
+      },
+      {
+        "type": "wait",
+        "duration": 2000,
+        "description": "Wait for transcript panel to load"
+      },
+      {
+        "type": "screenshot",
+        "full_page": false,
+        "selector": "#engagement-panel-transcript",
+        "save_as": "transcript_panel_screenshot",
+        "format": "png"
+      },
+      {
+        "type": "try",
+        "actions": [
+          {
+            "type": "extract_multiple",
+            "selector": ".ytd-transcript-segment-renderer .segment-text",
+            "attribute": "text",
+            "save_as": "transcript_segments",
+            "format": "array",
+            "limit": 1000,
+            "cleanup": {
+              "trim": true,
+              "normalize_whitespace": true
+            }
+          }
+        ],
+        "catch": {
+          "actions": [
+            {
+              "type": "extract",
+              "selector": "#engagement-panel-transcript",
+              "attribute": "text",
+              "save_as": "transcript_content",
+              "cleanup": {
+                "remove_html": true,
+                "trim": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "type": "execute_script",
+        "script": "return document.querySelector('#engagement-panel-transcript') ? 'Panel found' : 'Panel not found';",
+        "save_as": "transcript_panel_status"
+      },
+      {
+        "type": "if",
+        "condition": {
+          "variable": "transcript_segments",
+          "operator": "exists"
+        },
+        "then": [
+          {
+            "type": "execute_script",
+            "script": "const segments = document.querySelectorAll('.ytd-transcript-segment-renderer .segment-text'); const transcript = Array.from(segments).map(el => el.textContent.trim()).filter(text => text.length > 0).join('\\n'); return transcript;",
+            "save_as": "formatted_transcript"
+          }
+        ],
+        "else": [
+          {
+            "type": "extract",
+            "selector": "body",
+            "attribute": "text",
+            "save_as": "page_content",
+            "cleanup": {
+              "remove_html": true,
+              "trim": true
+            }
+          }
+        ]
+      },
+      {
+        "type": "screenshot",
+        "full_page": true,
+        "save_as": "final_page_screenshot",
+        "format": "png",
+        "quality": 90
+      },
+      {
+        "type": "get_cookies",
+        "filter": {
+          "domain": ".youtube.com"
+        },
+        "save_as": "youtube_cookies"
+      }
+    ]
+  },
+  "session": {
+    "headless": false,
+    "viewport": {
+      "width": 1920,
+      "height": 1080,
+      "mobile": false,
+      "orientation": "landscape"
+    },
+    "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+    "proxy": null,
+    "cookies": [],
+    "permissions": ["microphone", "camera"]
+  },
+  "variables": {
+    "VIDEO_URL": "https://www.youtube.com/watch?v=Vm8QOo9MiC4",
+    "OUTPUT_DIR": "./transcripts/",
+    "TIMESTAMP": "${command:date +%Y%m%d_%H%M%S}",
+    "DEBUG_MODE": true
+  },
+  "environment": {
+    "development": true,
+    "debug": true,
+    "log_level": "info"
+  }
+}
